@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RAG Flashcard Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      body {
+        font-family: "Inter", sans-serif;
+        background-color: #0f172a; /* slate-900 */
+      }
+      .gradient-text {
+        background: linear-gradient(to right, #38bdf8, #818cf8);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      .card {
+        background-color: rgba(30, 41, 59, 0.5); /* slate-800 with opacity */
+        border: 1px solid #334155; /* slate-700 */
+        border-radius: 1rem;
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+      }
+      .btn-primary {
+        background-image: linear-gradient(to right, #38bdf8, #6366f1, #818cf8);
+        background-size: 200% auto;
+        transition: all 0.3s ease-in-out;
+      }
+      .btn-primary:hover {
+        background-position: right center;
+      }
+      .flashcard-container {
+        perspective: 1000px;
+      }
+      .flashcard {
+        width: 100%;
+        height: 150px;
+        position: relative;
+        transform-style: preserve-3d;
+        transition: transform 0.6s;
+        cursor: pointer;
+      }
+      .flashcard.is-flipped {
+        transform: rotateY(180deg);
+      }
+      .flashcard-face {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        backface-visibility: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+        border-radius: 0.75rem;
+        border: 1px solid #475569; /* slate-600 */
+        text-align: center;
+      }
+      .flashcard-front {
+        background-color: #1e293b; /* slate-800 */
+      }
+      .flashcard-back {
+        background-color: #334155; /* slate-700 */
+        transform: rotateY(180deg);
+      }
+      /* Custom scrollbar for chat */
+      .chat-box::-webkit-scrollbar {
+        width: 6px;
+      }
+      .chat-box::-webkit-scrollbar-track {
+        background: #1e293b;
+      }
+      .chat-box::-webkit-scrollbar-thumb {
+        background: #475569;
+        border-radius: 3px;
+      }
+      .chat-box::-webkit-scrollbar-thumb:hover {
+        background: #64748b;
+      }
+
+      /* Spinner Animation */
+      .spin {
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin {
+        from {
+          transform: rotate(0deg);
+        }
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* Status styles */
+      .status {
+        padding: 0.75rem;
+        border-radius: 0.5rem;
+        margin-top: 1rem;
+        font-size: 0.9rem;
+        border: 1px solid transparent;
+      }
+      .status.ok {
+        background: rgba(34, 197, 94, 0.1);
+        border-color: rgba(34, 197, 94, 0.2);
+        color: #4ade80;
+      }
+      .status.warn {
+        background: rgba(251, 191, 36, 0.1);
+        border-color: rgba(251, 191, 36, 0.2);
+        color: #fbbf24;
+      }
+      .status.err {
+        background: rgba(239, 68, 68, 0.1);
+        border-color: rgba(239, 68, 68, 0.2);
+        color: #f87171;
+      }
+    </style>
+  </head>
+  <body class="text-slate-200">
+    <div class="min-h-screen p-4 sm:p-6 lg:p-8">
+      <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <header class="text-center mb-10">
+          <div class="inline-block p-3 bg-slate-800 border border-slate-700 rounded-full">
+            <i data-lucide="brain-circuit" class="text-sky-400 h-8 w-8"></i>
+          </div>
+          <h1 class="text-4xl font-bold mt-4 gradient-text">RAG Flashcard Generator</h1>
+          <p class="text-slate-400 mt-2">
+            Transform your PDFs into intelligent flashcards and chat with your documents.
+          </p>
+        </header>
+
+        <main class="grid grid-cols-1 lg:grid-cols-5 gap-8">
+          <!-- Left Column -->
+          <div class="lg:col-span-2 space-y-8">
+            <!-- System Configuration -->
+            <details class="card p-4 transition-all duration-300 open:pb-4" open>
+              <summary class="flex items-center cursor-pointer font-semibold text-lg text-slate-200">
+                <i data-lucide="settings" class="mr-3 h-5 w-5 text-sky-400"></i>
+                System Configuration
+                <i data-lucide="chevron-down" class="ml-auto h-5 w-5 transition-transform duration-300"></i>
+              </summary>
+              <div id="configStatus" class="mt-4 pl-8 text-sm space-y-2 text-slate-400">
+                <!-- JS will populate this -->
+              </div>
+            </details>
+
+            <!-- Document Processing -->
+            <div class="card p-6">
+              <h2 class="font-semibold text-lg flex items-center mb-4">
+                <i data-lucide="file-cog" class="mr-3 h-5 w-5 text-sky-400"></i>Document Processing
+              </h2>
+
+              <!-- Step 1: Upload -->
+              <form id="uploadForm">
+                <p class="font-medium mb-2 text-slate-300">
+                  <span class="gradient-text font-bold">Step 1:</span> Upload Document
+                </p>
+                <div
+                  class="relative flex flex-col items-center justify-center p-8 border-2 border-dashed border-slate-600 rounded-lg text-center cursor-pointer hover:border-sky-400 transition"
+                  id="fileUploadArea"
+                >
+                  <i data-lucide="upload-cloud" class="h-12 w-12 text-slate-500 mb-2"></i>
+                  <p class="text-slate-300 upload-label">
+                    Drop your PDF here or <span class="font-semibold text-sky-400">browse</span>
+                  </p>
+                  <input
+                    type="file"
+                    id="pdfFile"
+                    accept="application/pdf"
+                    required
+                    class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  class="w-full mt-4 btn-primary text-white font-semibold py-2 px-4 rounded-md flex items-center justify-center"
+                >
+                  <i data-lucide="cog" class="mr-2 h-5 w-5"></i>
+                  Process
+                </button>
+                <div id="uploadStatus" class="status"></div>
+              </form>
+
+              <!-- Step 2: Generate -->
+              <form id="queryForm" class="mt-6">
+                <p class="font-medium mb-2 text-slate-300">
+                  <span class="gradient-text font-bold">Step 2:</span> Generate Flashcards
+                </p>
+                <div class="space-y-4">
+                  <input
+                    type="text"
+                    id="topic"
+                    placeholder="Enter topic (e.g., Machine learning algorithms)"
+                    required
+                    class="w-full bg-slate-900 border border-slate-700 rounded-md px-4 py-2 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none transition"
+                  />
+                  <input
+                    type="number"
+                    id="count"
+                    value="5"
+                    min="1"
+                    max="20"
+                    class="w-24 bg-slate-900 border border-slate-700 rounded-md px-4 py-2 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none transition"
+                  />
+                  <button
+                    type="submit"
+                    class="w-full btn-primary text-white font-semibold py-2 px-4 rounded-md flex items-center justify-center"
+                  >
+                    <i data-lucide="sparkles" class="mr-2 h-5 w-5"></i>
+                    Generate
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- Right Column -->
+          <div class="lg:col-span-3 space-y-8">
+            <!-- Generate Flashcards Card -->
+            <div class="card p-6">
+              <h2 class="font-semibold text-lg flex items-center mb-4">
+                <i data-lucide="layers-3" class="mr-3 h-5 w-5 text-sky-400"></i>Generated Flashcards
+              </h2>
+              <div id="results" class="grid grid-cols-1 md:grid-cols-2 gap-4 min-h-[150px]">
+                <!-- JS will populate this -->
+              </div>
+            </div>
+
+            <!-- Chat with Documents Card -->
+            <div class="card p-6 flex flex-col h-[600px] md:h-[550px] lg:h-[600px]">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="font-semibold text-lg flex items-center">
+                  <i data-lucide="message-circle" class="mr-3 h-5 w-5 text-sky-400"></i>Chat with Documents
+                </h2>
+                <button id="clearBtn" title="Clear Session" class="text-slate-400 hover:text-red-400 transition-colors">
+                  <i data-lucide="trash-2" class="h-5 w-5"></i>
+                </button>
+              </div>
+              <div id="chatMessages" class="flex-grow overflow-y-auto space-y-6 pr-2 -mr-2 chat-box">
+                <div class="flex flex-col items-center justify-center h-full text-center text-slate-500 chat-welcome">
+                  <i data-lucide="messages-square" class="h-16 w-16 mb-4"></i>
+                  <h3 class="text-xl font-semibold text-slate-300">Start the Conversation</h3>
+                  <p>Ask me anything about your documents!</p>
+                </div>
+              </div>
+              <form id="chatForm" class="mt-6 flex items-center">
+                <input
+                  type="text"
+                  id="chatInput"
+                  placeholder="Ask a question..."
+                  autocomplete="off"
+                  class="flex-grow bg-slate-900 border border-slate-700 rounded-l-md px-4 py-2.5 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none transition"
+                />
+                <button type="submit" class="bg-sky-500 hover:bg-sky-600 text-white p-2.5 rounded-r-md">
+                  <i data-lucide="send" class="h-6 w-6"></i>
+                </button>
+              </form>
+            </div>
+          </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="text-center text-slate-500 text-sm mt-10 pb-4">
+          © 2025 RAG Flashcard Generator. Powered by AWS Bedrock & OpenSearch.
+        </footer>
+      </div>
+    </div>
+
+    <script>
+      // Initialize Lucide Icons
+      lucide.createIcons();
+
+      // UI Interaction Logic
+      // Details/Summary icon rotation
+      const details = document.querySelector("details");
+      if (details) {
+        const summary = details.querySelector("summary");
+        details.addEventListener("toggle", () => {
+          const icon = summary.querySelector(".lucide-chevron-down");
+          if (icon) {
+            // Check if icon exists before trying to access its properties
+            if (details.open) {
+              icon.style.transform = "rotate(180deg)";
+            } else {
+              icon.style.transform = "rotate(0deg)";
+            }
+          }
+        });
+      }
+
+      // Dynamic flashcard flip functionality (event delegation)
+      document.getElementById("results").addEventListener("click", (event) => {
+        const card = event.target.closest(".flashcard");
+        if (card) {
+          card.classList.toggle("is-flipped");
+        }
+      });
+
+      // Backend Communication Logic (from main.js)
+      const uploadForm = document.getElementById("uploadForm");
+      const pdfFile = document.getElementById("pdfFile");
+      const uploadStatus = document.getElementById("uploadStatus");
+      const fileUploadArea = document.getElementById("fileUploadArea");
+      const uploadLabel = document.querySelector(".upload-label");
+
+      const queryForm = document.getElementById("queryForm");
+      const topicInput = document.getElementById("topic");
+      const countInput = document.getElementById("count");
+      const results = document.getElementById("results");
+      const clearBtn = document.getElementById("clearBtn");
+      const configStatus = document.getElementById("configStatus");
+      const chatForm = document.getElementById("chatForm");
+      const chatInput = document.getElementById("chatInput");
+      const chatMessages = document.getElementById("chatMessages");
+      const chatWelcome = document.querySelector(".chat-welcome");
+
+      // File upload drag and drop
+      fileUploadArea.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        fileUploadArea.classList.add("border-sky-400");
+      });
+      fileUploadArea.addEventListener("dragleave", (e) => {
+        fileUploadArea.classList.remove("border-sky-400");
+      });
+
+      fileUploadArea.addEventListener("drop", (e) => {
+        e.preventDefault();
+        fileUploadArea.classList.remove("border-sky-400");
+        const files = e.dataTransfer.files;
+        if (files.length > 0 && files[0].type === "application/pdf") {
+          pdfFile.files = files;
+          uploadLabel.textContent = `Selected: ${files[0].name}`;
+        }
+      });
+
+      pdfFile.addEventListener("change", (e) => {
+        if (e.target.files.length > 0) {
+          uploadLabel.textContent = `Selected: ${e.target.files[0].name}`;
+        }
+      });
+
+      uploadForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!pdfFile.files[0]) return;
+
+        const submitBtn = uploadForm.querySelector('button[type="submit"]');
+        const originalContent = submitBtn.innerHTML;
+        submitBtn.innerHTML = '<i data-lucide="loader-2" class="mr-2 h-5 w-5 spin"></i> Processing...';
+        lucide.createIcons();
+        submitBtn.disabled = true;
+
+        uploadStatus.textContent = "";
+        uploadStatus.className = "status";
+
+        try {
+          const formData = new FormData();
+          formData.append("file", pdfFile.files[0]);
+
+          const res = await fetch("/upload", { method: "POST", body: formData });
+
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || res.statusText);
+          }
+          const data = await res.json();
+          uploadStatus.textContent = `✅ Document processed successfully!`;
+          uploadStatus.classList.add("ok");
+        } catch (err) {
+          console.error(err);
+          uploadStatus.textContent = `❌ Upload failed: ${err.message}`;
+          uploadStatus.classList.add("err");
+        } finally {
+          submitBtn.innerHTML = originalContent;
+          submitBtn.disabled = false;
+          lucide.createIcons();
+        }
+      });
+
+      queryForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        results.innerHTML = "";
+
+        const topic = topicInput.value.trim();
+        const count = Number(countInput.value) || 5;
+        if (!topic) return;
+
+        const submitBtn = queryForm.querySelector('button[type="submit"]');
+        const originalContent = submitBtn.innerHTML;
+        submitBtn.innerHTML = '<i data-lucide="loader-2" class="mr-2 h-5 w-5 spin"></i> Generating...';
+        lucide.createIcons();
+        submitBtn.disabled = true;
+
+        // Show loading cards
+        for (let i = 0; i < count; i++) {
+          const el = document.createElement("div");
+          el.className = "flashcard-container";
+          el.innerHTML = `<div class="flashcard"><div class="flashcard-face flashcard-front"><i data-lucide="loader-2" class="h-8 w-8 spin text-sky-400"></i></div></div>`;
+          results.appendChild(el);
+        }
+        lucide.createIcons();
+
+        try {
+          const res = await fetch("/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ topic, count }),
+          });
+
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || res.statusText);
+          }
+
+          const flashcards = await res.json();
+          if (!Array.isArray(flashcards)) throw new Error("Unexpected response");
+
+          results.innerHTML = "";
+          flashcards.forEach((fc, index) => {
+            const el = document.createElement("div");
+            el.className = "flashcard-container";
+            el.innerHTML = `
+                <div class="flashcard">
+                    <div class="flashcard-face flashcard-front">
+                        <p class="font-semibold">${escapeHtml(fc.question)}</p>
+                    </div>
+                    <div class="flashcard-face flashcard-back">
+                        <p class="text-sm">${escapeHtml(fc.answer)}</p>
+                    </div>
+                </div>`;
+            results.appendChild(el);
+          });
+        } catch (err) {
+          results.innerHTML = "";
+          const el = document.createElement("div");
+          el.className = "p-4 rounded-lg bg-red-900/50 border border-red-500/50 text-red-300 md:col-span-2";
+          el.innerHTML = `<p><strong>Error:</strong> ${escapeHtml(err.message)}</p>`;
+          results.appendChild(el);
+        } finally {
+          submitBtn.innerHTML = originalContent;
+          submitBtn.disabled = false;
+          lucide.createIcons();
+        }
+      });
+
+      chatForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const q = chatInput.value.trim();
+        if (!q) return;
+        appendChat("user", q);
+        chatInput.value = "";
+
+        const submitBtn = chatForm.querySelector("button");
+        const originalContent = submitBtn.innerHTML;
+        submitBtn.innerHTML = '<i data-lucide="loader-2" class="h-6 w-6 spin"></i>';
+        lucide.createIcons();
+        submitBtn.disabled = true;
+
+        try {
+          const res = await fetch("/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message: q }),
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || res.statusText);
+          }
+          const data = await res.json();
+          const grounded = data.grounded ? "yes" : "no";
+          let suffix = `\n\nGrounded: ${grounded}`;
+          if (Array.isArray(data.citations) && data.citations.length) {
+            const cites = data.citations
+              .map((c) => `doc_id=${escapeHtml(c.doc_id || "?")}, chunk=${escapeHtml(String(c.chunk_index))}`)
+              .join("; ");
+            suffix += `\nCitations: ${cites}`;
+          }
+          appendChat("assistant", (data.reply || "(no reply)") + suffix);
+        } catch (err) {
+          appendChat("assistant", `Error: ${escapeHtml(err.message)}`);
+        } finally {
+          submitBtn.innerHTML = originalContent;
+          submitBtn.disabled = false;
+          lucide.createIcons();
+        }
+      });
+
+      function appendChat(role, text) {
+        if (chatWelcome) {
+          chatWelcome.style.display = "none";
+        }
+        const wrapper = document.createElement("div");
+        wrapper.className = `flex ${role === "user" ? "justify-end" : "justify-start"}`;
+
+        const msgEl = document.createElement("div");
+        msgEl.className = `p-3 rounded-lg max-w-[85%] ${
+          role === "user" ? "bg-sky-500 text-white rounded-br-none" : "bg-slate-700 text-slate-200 rounded-bl-none"
+        }`;
+        msgEl.textContent = text;
+
+        wrapper.appendChild(msgEl);
+        chatMessages.appendChild(wrapper);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#39;");
+      }
+
+      // Config fetch on load
+      (async function loadConfig() {
+        try {
+          const res = await fetch("/config");
+          const cfg = await res.json();
+          const os = cfg.opensearch || {};
+          const cls = os.configured && os.reachable && os.index_exists ? "ok" : os.configured ? "warn" : "err";
+
+          configStatus.innerHTML = `
+                <p><strong class="text-slate-300">Region:</strong> ${escapeHtml(cfg.aws_region || "-")}</p>
+                <p><strong class="text-slate-300">S3 Bucket:</strong> ${escapeHtml(cfg.s3_bucket || "-")}</p>
+                <p><strong class="text-slate-300">OpenSearch:</strong> <span class="break-all">${escapeHtml(
+                  cfg.opensearch_endpoint || "-"
+                )} (index: ${escapeHtml(cfg.opensearch_index || "-")})</span></p>
+                <p><strong class="text-slate-300">Embeddings:</strong> ${escapeHtml(cfg.embed_model)}</p>
+                <p><strong class="text-slate-300">Status:</strong> <span class="${
+                  cls === "ok" ? "text-green-400" : "text-amber-400"
+                }">${os.configured ? "Configured" : "Not Configured"}, ${
+            os.reachable ? "Reachable" : "Unreachable"
+          }, Index ${os.index_exists ? "Exists" : "Missing"}</span></p>
+                ${os.error ? `<p><strong class="text-red-400">Error:</strong> ${escapeHtml(os.error)}</p>` : ""}
+            `;
+        } catch (e) {
+          configStatus.innerHTML = `<p class="text-red-400">Failed to load system configuration: ${e.message}</p>`;
+        }
+      })();
+
+      clearBtn.addEventListener("click", () => {
+        topicInput.value = "";
+        countInput.value = 5;
+        results.innerHTML = "";
+        chatMessages.innerHTML = ""; // Clear messages
+        if (chatWelcome) {
+          chatMessages.appendChild(chatWelcome);
+          chatWelcome.style.display = "flex";
+        }
+        uploadStatus.textContent = "";
+        uploadStatus.className = "status";
+        uploadLabel.innerHTML = 'Drop your PDF here or <span class="font-semibold text-sky-400">browse</span>';
+        pdfFile.value = "";
+      });
+    </script>
+  </body>
+</html>
