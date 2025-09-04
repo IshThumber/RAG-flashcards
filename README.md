@@ -1,6 +1,6 @@
 # RAG Flashcard Generator
 
-This project is a Retrieval-Augmented Generation (RAG) system for creating and managing flashcards from documents, leveraging AWS services and generative AI. Users can upload PDFs, extract text, generate flashcards using LLMs, and store/retrieve data efficiently. The backend is modular and integrates with S3, Textract, Bedrock (Titan embeddings & Claude LLM), OpenSearch, Lambda, and API Gateway. A web interface is provided for easy interaction with study materials.
+This project is a Retrieval-Augmented Generation (RAG) system for creating and managing flashcards from documents, leveraging AWS services and generative AI. Users can upload PDFs, extract text, generate flashcards using LLMs, and store/retrieve data efficiently. The backend is modular and integrates with S3, Textract, Bedrock (Titan embeddings & Claude LLM) and OpenSearch. A web interface is provided for easy interaction with study materials.
 
 ## AWS Services Used
 
